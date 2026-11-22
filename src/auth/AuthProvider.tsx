@@ -11,6 +11,18 @@ export type AuthUser = {
   username: string;
 };
 
+
+//追記: エラー番号(status)を持てる独自のエラークラスを定義してexportする
+//ここ理解まだ怪しいから後で拾う
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 type AuthContextValue = {
   user: AuthUser | null;
   login: (username: string, password: string) => Promise<void>;
