@@ -14,6 +14,8 @@ import { useRouter } from "next/navigation";
 import { useAuth, ApiError } from "@/auth/AuthProvider";
 import { Button } from "@/components/Button";
 import { Input } from "@/components/Input";
+import Link from "next/link";
+
 //他のファイルからimportできているのは元のファイルでexport宣言がなされているから。
 
 
@@ -201,6 +203,12 @@ export default function Page() {
                     {isSubmitting ? "ログイン中..." : "ログイン"}
                 </Button>
             </form>
+            <p className="mt-4 text-center text-sm text-gray-600">
+                アカウントがない場合は{" "}
+                <Link href="/signup" className="text-blue-500 hover:underline">
+                    新規登録
+                </Link>
+            </p>
         </div>
     );
 }
