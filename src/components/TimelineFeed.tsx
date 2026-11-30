@@ -10,6 +10,7 @@ import { YweetCard } from "@/components/YweetCard";
 import type { Yweet } from "@/types/yweet";
 import { useAuth } from "@/auth/AuthProvider";
 import { PostYweetForm } from "@/components/PostYweetForm";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 //Reactのコンポーネントが受け取る引数(Props)は必ず1つのオブジェクトでなければならない
 //そのため、コンポーネントのPropsの型定義はいつも一番外側が{ ... }になる。
@@ -28,7 +29,7 @@ export function TimelineFeed({ initialYweets }: TimelineFeedProps) {
   //本来ならば2行必要で以下の通りとなる。
   //const auth = useAuth(); 
   //const user = auth.user;
-  const { user } = useAuth();
+  const { user, getAuthenticationHeader } = useAuth();
 
   //user(オブジェクトまたはnull)を純粋な真偽値に変換して、ログイン中かどうかのフラグを作る。
   //!!(否定演算子2回)で真偽値に変換しつつ反転、その後もう一度反転して元に戻している。JS/TSではよく使われる。
@@ -38,6 +39,10 @@ export function TimelineFeed({ initialYweets }: TimelineFeedProps) {
   //useStateフックでyweetsを定義し、その初期値はYweetの配列型であるinitialYweets。setYweetsはyweetsを変更するためだけの関数で、
   //useStateが裏ですでに作って返してくれているため、後からconst setYweetsで定義する必要はなく、そのままsetYweets([newYweet, ...yweets])のように呼び出して使える。
   const [yweets, setYweets] = useState<Yweet[]>(initialYweets);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [isDone, setIsDone] = useState(false);
+
+  const isOpen = deletingId !== null;
 
   //子コンポーネント(PostYweetForm)で新規投稿のAPI送信が成功した際に呼び出される関数。
   //一覧のStateはTimelineFeedが持っていて、投稿の成功を知るのはPostYweetForm。
@@ -47,6 +52,47 @@ export function TimelineFeed({ initialYweets }: TimelineFeedProps) {
     //(prev) => : Reactが直前までの最新の配列を自動でprevに入れて渡してくれる書き方(関数型アップデート)。
     //[created, ...prev]: 引数で得たcreatedを先頭に配置し、prevをその後に展開した新しい配列。
     setYweets((prev) => [created, ...prev]);
+  }
+
+  function handleDeleteClick(id: number) {
+    setIsDone(false);
+    setDeletingId(id);
+  }
+
+  function handleCancel() {
+    setDeletingId(null);
+    setIsDone(false);
+  }
+
+  async function handleConfirm() {
+    if (deletingId === null) return;
+    const authentication = getAuthenticationHeader();
+    if (!authentication) {
+      setDeletingId(null);
+      return;
+    }
+
+    try {
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_API_BASE_URL}/v1/yweets/${deletingId}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authentication: authentication,
+          },
+        }
+      );
+
+      if (!res.ok) {
+        throw new Error("削除に失敗しました");
+      }
+
+      setYweets((prev) => prev.filter((yweet) => yweet.id !== deletingId));
+      setIsDone(true);
+    } catch {
+      setDeletingId(null);
+      setIsDone(false);
+    }
   }
 
   return (
@@ -72,20 +118,34 @@ export function TimelineFeed({ initialYweets }: TimelineFeedProps) {
       ) : (
         //yweets配列の中身を1つずつ順番に取り出し、ここでは<YweetCard>というコンポーネントに変換して並べる。
         //ここでも活躍するmapメソッド。
-        yweets.map((yweet) => (
-          <YweetCard
-            //Reactが配列の各要素を区別して効率よく再レンダリングするために必須の特別なProps。
-            //mapで要素を並べる際には、各データ固有の重複しないID(yweet.id)を必ず指定する。
-            key={yweet.id}
-            //投稿データ(Yweet)の中のuserオブジェクトからユーザー名を取り出してPropsとして渡す。
-            username={yweet.user.username}
-            //投稿の本文をPropsとして渡す。
-            content={yweet.content}
-            //投稿のアバター画像のURLをPropsとして渡す。
-            avatarUrl={yweet.user.avatar}
-          />
-        ))
+        yweets.map((yweet) => {
+          const isOwn = user?.username === yweet.user.username;
+
+          return (
+            <YweetCard
+              //Reactが配列の各要素を区別して効率よく再レンダリングするために必須の特別なProps。
+              //mapで要素を並べる際には、各データ固有の重複しないID(yweet.id)を必ず指定する。
+              key={yweet.id}
+              //投稿データ(Yweet)の中のuserオブジェクトからユーザー名を取り出してPropsとして渡す。
+              username={yweet.user.username}
+              //投稿の本文をPropsとして渡す。
+              content={yweet.content}
+              //投稿のアバター画像のURLをPropsとして渡す。
+              avatarUrl={yweet.user.avatar}
+              onDelete={isOwn ? () => handleDeleteClick(yweet.id) : undefined}
+            />
+          );
+        })
       )}
+
+      <ConfirmDialog
+        isOpen={isOpen}
+        message={isDone ? "削除しました" : "この Yweet を削除しますか？"}
+        showConfirm={!isDone}
+        cancelLabel={isDone ? "閉じる" : "キャンセル"}
+        onConfirm={handleConfirm}
+        onCancel={handleCancel}
+      />
     </>
   );
 }
